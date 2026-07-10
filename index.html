@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PantryPilot | Pantry and Meal Planner</title>
+  <style>
+    :root { --bg: oklch(97% .015 105); --panel: oklch(99% .008 105); --line: oklch(86% .025 105); --ink: oklch(24% .03 95); --muted: oklch(50% .04 95); --accent: oklch(50% .14 65); --soft: oklch(94% .045 75); --bad: oklch(55% .16 30); }
+    * { box-sizing: border-box; } body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+    main { width: min(1220px, calc(100% - 32px)); margin: 28px auto 40px; } header { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; margin-bottom: 22px; }
+    h1 { margin: 0 0 6px; font-size: 28px; } h2 { margin: 0 0 8px; font-size: 17px; } p { margin: 0; color: var(--muted); }
+    button, input, select, textarea { font: inherit; border-radius: 8px; } button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 9px 12px; cursor: pointer; } button.primary { background: var(--accent); border-color: var(--accent); color: oklch(99% .01 65); }
+    input, select, textarea { border: 1px solid var(--line); background: oklch(100% .005 105); padding: 10px; width: 100%; color: var(--ink); } textarea { min-height: 78px; resize: vertical; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; } .grid { display: grid; grid-template-columns: 320px 1fr 320px; gap: 16px; align-items: start; }
+    form, section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; } form { display: grid; gap: 12px; } label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 650; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .toolbar { display: flex; gap: 10px; margin-bottom: 12px; } .list { display: grid; gap: 10px; }
+    .item { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 8px; } .top { display: flex; justify-content: space-between; gap: 10px; } .name { font-size: 16px; font-weight: 750; }
+    .meta { color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; } .pill { background: var(--soft); color: var(--accent); padding: 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 750; width: fit-content; } .bad { color: var(--bad); font-weight: 750; }
+    .shopping li { margin: 7px 0; } .empty { color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; padding: 22px; text-align: center; }
+    @media (max-width: 980px) { .grid { grid-template-columns: 1fr 1fr; } .side { grid-column: 1 / -1; } } @media (max-width: 680px) { main { width: min(100% - 20px, 1220px); margin-top: 18px; } header, .grid, .row { display: grid; grid-template-columns: 1fr; } .toolbar { display: grid; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header><div><h1>PantryPilot</h1><p>Know what expires next, plan meals around what you own, and generate a practical shopping list.</p></div><div class="actions"><button id="exportBtn">Export</button><button id="importBtn">Import</button><input id="importFile" type="file" accept="application/json" hidden></div></header>
+    <div class="grid">
+      <form id="foodForm"><h2>Add pantry item</h2><label>Item <input name="name" required placeholder="Rice, eggs, tomatoes"></label><div class="row"><label>Quantity <input name="qty" required placeholder="2"></label><label>Unit <input name="unit" placeholder="bags, cans"></label></div><div class="row"><label>Expires <input name="expires" type="date"></label><label>Category <select name="category"><option>Pantry</option><option>Fridge</option><option>Freezer</option><option>Spices</option></select></label></div><button class="primary">Save item</button></form>
+      <section><h2>Pantry</h2><div class="toolbar"><input id="search" placeholder="Search pantry"><select id="filter"><option value="all">All</option><option value="soon">Expiring soon</option><option value="low">Low quantity</option></select></div><div class="list" id="foodList"></div></section>
+      <section class="side"><h2>Meals and shopping</h2><form id="mealForm"><label>Meal idea <input name="name" required placeholder="Chickpea curry"></label><label>Needed ingredients <textarea name="ingredients" placeholder="chickpeas, coconut milk, rice"></textarea></label><button class="primary">Add meal</button></form><div class="list" id="mealList" style="margin-top:12px"></div><h2 style="margin-top:16px">Shopping list</h2><ul class="shopping" id="shopping"></ul></section>
+    </div>
+  </main>
+  <script>
+    const key = "pantrypilot:v1";
+    const addDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0,10); };
+    let state = JSON.parse(localStorage.getItem(key) || "null") || { food: [
+      { id: crypto.randomUUID(), name: "Eggs", qty: "6", unit: "count", expires: addDays(5), category: "Fridge" },
+      { id: crypto.randomUUID(), name: "Pasta", qty: "1", unit: "box", expires: "", category: "Pantry" }
+    ], meals: [{ id: crypto.randomUUID(), name: "Pasta night", ingredients: "pasta, tomatoes, parmesan", planned: true }] };
+    const foodForm = document.querySelector("#foodForm"), mealForm = document.querySelector("#mealForm"), foodList = document.querySelector("#foodList"), mealList = document.querySelector("#mealList"), shopping = document.querySelector("#shopping"), search = document.querySelector("#search"), filter = document.querySelector("#filter"), importFile = document.querySelector("#importFile");
+    foodForm.expires.value = addDays(14);
+    function save() { localStorage.setItem(key, JSON.stringify(state)); render(); }
+    function daysUntil(date) { if (!date) return 9999; return Math.ceil((new Date(date) - new Date(new Date().toDateString())) / 86400000); }
+    foodForm.onsubmit = e => { e.preventDefault(); state.food.push({ id: crypto.randomUUID(), ...Object.fromEntries(new FormData(foodForm)) }); foodForm.reset(); foodForm.expires.value = addDays(14); save(); };
+    mealForm.onsubmit = e => { e.preventDefault(); state.meals.push({ id: crypto.randomUUID(), ...Object.fromEntries(new FormData(mealForm)), planned: true }); mealForm.reset(); save(); };
+    search.oninput = render; filter.onchange = render;
+    document.querySelector("#exportBtn").onclick = () => download("pantrypilot-data.json", JSON.stringify(state, null, 2));
+    document.querySelector("#importBtn").onclick = () => importFile.click();
+    importFile.onchange = async () => { state = JSON.parse(await importFile.files[0].text()); save(); };
+    function download(name, text) { const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "application/json" })), download: name }); a.click(); URL.revokeObjectURL(a.href); }
+    function render() {
+      const q = search.value.toLowerCase();
+      const rows = state.food.filter(f => (`${f.name} ${f.category}`).toLowerCase().includes(q)).filter(f => filter.value === "soon" ? daysUntil(f.expires) <= 7 : filter.value === "low" ? parseFloat(f.qty) <= 1 : true).sort((a,b) => daysUntil(a.expires) - daysUntil(b.expires));
+      foodList.innerHTML = rows.length ? rows.map(f => { const d = daysUntil(f.expires); return `<article class="item"><div class="top"><div><div class="name">${f.name}</div><div class="meta"><span>${f.qty} ${f.unit || ""}</span><span class="${d <= 7 ? "bad" : ""}">${f.expires ? (d < 0 ? "expired " + Math.abs(d) + " days ago" : "expires in " + d + " days") : "no expiry"}</span></div></div><span class="pill">${f.category}</span></div><div class="actions"><button onclick="useOne('${f.id}')">Use one</button><button onclick="removeFood('${f.id}')">Delete</button></div></article>`; }).join("") : `<div class="empty">No pantry items match. Add food you already own to reduce waste.</div>`;
+      mealList.innerHTML = state.meals.map(m => `<article class="item"><div class="top"><div><div class="name">${m.name}</div><p>${m.ingredients || "No ingredients listed"}</p></div><span class="pill">${m.planned ? "Planned" : "Idea"}</span></div><div class="actions"><button onclick="toggleMeal('${m.id}')">${m.planned ? "Unplan" : "Plan"}</button><button onclick="removeMeal('${m.id}')">Delete</button></div></article>`).join("");
+      const owned = new Set(state.food.map(f => f.name.toLowerCase()));
+      const needs = state.meals.filter(m => m.planned).flatMap(m => (m.ingredients || "").split(",").map(x => x.trim()).filter(Boolean)).filter(x => !owned.has(x.toLowerCase()));
+      const low = state.food.filter(f => parseFloat(f.qty) <= 1).map(f => `Restock ${f.name}`);
+      const unique = [...new Set([...needs, ...low])];
+      shopping.innerHTML = unique.length ? unique.map(x => `<li>${x}</li>`).join("") : `<li class="empty">Nothing missing for planned meals.</li>`;
+    }
+    window.useOne = id => { state.food = state.food.map(f => f.id === id ? { ...f, qty: String(Math.max(0, (parseFloat(f.qty) || 0) - 1)) } : f); save(); };
+    window.removeFood = id => { state.food = state.food.filter(f => f.id !== id); save(); };
+    window.toggleMeal = id => { state.meals = state.meals.map(m => m.id === id ? { ...m, planned: !m.planned } : m); save(); };
+    window.removeMeal = id => { state.meals = state.meals.filter(m => m.id !== id); save(); };
+    render();
+  </script>
+</body>
+</html>
