@@ -1,5 +1,7 @@
 # PantryPilot
 
+**Live demo:** https://pantrypilot-six.vercel.app
+
 A local-first pantry, meal, and shopping planner for reducing food waste and planning around what you already own.
 
 ## Features
@@ -10,3 +12,7 @@ A local-first pantry, meal, and shopping planner for reducing food waste and pla
 - Export and import JSON data
 
 Data is stored in the browser with `localStorage`.
+
+## License
+
+Released under the [MIT License](LICENSE).
